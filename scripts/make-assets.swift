@@ -49,107 +49,323 @@ func drawOnCanvas(size: CGFloat, draw: (CGContext, CGFloat) -> Void) -> NSImage 
     return img
 }
 
-// MARK: - Original AppIcon.icns
+// MARK: - Original 3D Liquid Glass AppIcon.icns
+
+func roundedRectPath(_ rect: CGRect, radius: CGFloat) -> CGPath {
+    CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+}
+
+func drawGlassSpecularHighlight(_ ctx: CGContext, path: CGPath, bounds: CGRect, alpha: CGFloat = 0.55) {
+    ctx.saveGState()
+    ctx.addPath(path)
+    ctx.clip()
+    let colors = [
+        NSColor(white: 1.0, alpha: alpha).cgColor,
+        NSColor(white: 1.0, alpha: alpha * 0.25).cgColor,
+        NSColor(white: 1.0, alpha: 0.0).cgColor,
+    ] as CFArray
+    if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.42, 1]) {
+        ctx.drawLinearGradient(
+            g,
+            start: CGPoint(x: bounds.midX, y: bounds.maxY),
+            end: CGPoint(x: bounds.midX, y: bounds.minY + bounds.height * 0.35),
+            options: []
+        )
+    }
+    ctx.restoreGState()
+}
 
 func drawAppIcon(size: CGFloat) -> NSImage {
     drawOnCanvas(size: size) { ctx, s in
-        let pad = s * 0.08
-        let rect = CGRect(x: pad, y: pad, width: s - pad * 2, height: s - pad * 2)
-        let corner = s * 0.22
-        let bgPath = CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil)
+        ctx.clear(CGRect(x: 0, y: 0, width: s, height: s))
+        ctx.setAllowsAntialiasing(true)
+        ctx.setShouldAntialias(true)
+
+        // Layer 0: Deep soft ambient drop shadow beneath the glass tile
+        let pad = s * 0.095
+        let tileRect = CGRect(x: pad, y: pad - s * 0.008, width: s - pad * 2, height: s - pad * 2)
+        let tileCorner = s * 0.225
+        let tilePath = roundedRectPath(tileRect, radius: tileCorner)
 
         ctx.saveGState()
-        ctx.addPath(bgPath)
-        ctx.clip()
-
-        let colors = [
-            NSColor(calibratedRed: 0.06, green: 0.09, blue: 0.16, alpha: 1).cgColor,
-            NSColor(calibratedRed: 0.10, green: 0.24, blue: 0.44, alpha: 1).cgColor,
-            NSColor(calibratedRed: 0.09, green: 0.48, blue: 0.72, alpha: 1).cgColor,
-        ] as CFArray
-        if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.58, 1]) {
-            ctx.drawLinearGradient(
-                grad,
-                start: CGPoint(x: s * 0.15, y: s * 0.92),
-                end: CGPoint(x: s * 0.85, y: s * 0.08),
-                options: []
-            )
-        }
-        ctx.restoreGState()
-
-        // Subtle rim stroke
-        ctx.saveGState()
-        ctx.addPath(bgPath)
-        ctx.setStrokeColor(NSColor(white: 1, alpha: 0.18).cgColor)
-        ctx.setLineWidth(max(1, s * 0.012))
-        ctx.strokePath()
-        ctx.restoreGState()
-
-        // Minimalist geometric case silhouette (original artwork)
-        let caseW = s * 0.46
-        let caseH = s * 0.34
-        let caseX = s * 0.19
-        let caseY = s * 0.22
-        let caseRect = CGRect(x: caseX, y: caseY, width: caseW, height: caseH)
-        let casePath = CGPath(roundedRect: caseRect, cornerWidth: s * 0.10, cornerHeight: s * 0.10, transform: nil)
-
-        ctx.saveGState()
-        ctx.setShadow(offset: CGSize(width: 0, height: -s * 0.02), blur: s * 0.06, color: NSColor(white: 0, alpha: 0.35).cgColor)
-        ctx.addPath(casePath)
-        ctx.setFillColor(NSColor(calibratedWhite: 0.97, alpha: 1).cgColor)
+        ctx.setShadow(offset: CGSize(width: 0, height: -s * 0.028), blur: s * 0.065,
+                      color: NSColor(calibratedRed: 0.02, green: 0.05, blue: 0.14, alpha: 0.55).cgColor)
+        ctx.addPath(tilePath)
+        ctx.setFillColor(NSColor(calibratedRed: 0.06, green: 0.08, blue: 0.13, alpha: 1).cgColor)
         ctx.fillPath()
         ctx.restoreGState()
 
-        // Lid seam
-        let seamY = caseY + caseH * 0.64
+        // Layer 1: Dark obsidian translucent base with internal radial caustic pools
         ctx.saveGState()
-        ctx.setStrokeColor(NSColor(calibratedWhite: 0.72, alpha: 1).cgColor)
-        ctx.setLineWidth(max(1, s * 0.012))
-        ctx.move(to: CGPoint(x: caseX + s * 0.02, y: seamY))
-        ctx.addLine(to: CGPoint(x: caseX + caseW - s * 0.02, y: seamY))
-        ctx.strokePath()
+        ctx.addPath(tilePath)
+        ctx.clip()
 
-        // Status LED
-        let ledR = s * 0.016
-        ctx.setFillColor(NSColor(calibratedRed: 0.20, green: 0.92, blue: 0.60, alpha: 1).cgColor)
-        ctx.fillEllipse(in: CGRect(x: caseRect.midX - ledR, y: seamY - s * 0.075, width: ledR * 2, height: ledR * 2))
+        let baseColors = [
+            NSColor(calibratedRed: 0.08, green: 0.11, blue: 0.18, alpha: 1).cgColor,
+            NSColor(calibratedRed: 0.04, green: 0.05, blue: 0.09, alpha: 1).cgColor,
+        ] as CFArray
+        if let baseGrad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: baseColors, locations: [0, 1]) {
+            ctx.drawLinearGradient(baseGrad,
+                                   start: CGPoint(x: tileRect.minX, y: tileRect.maxY),
+                                   end: CGPoint(x: tileRect.maxX, y: tileRect.minY),
+                                   options: [])
+        }
+
+        // Cool sapphire & ice-cyan caustic light refractions inside the glass
+        func drawGlow(center: CGPoint, radius: CGFloat, color: NSColor) {
+            let glowColors = [color.cgColor, color.withAlphaComponent(0).cgColor] as CFArray
+            if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: glowColors, locations: [0, 1]) {
+                ctx.drawRadialGradient(g, startCenter: center, startRadius: 0,
+                                       endCenter: center, endRadius: radius, options: [])
+            }
+        }
+        drawGlow(center: CGPoint(x: s * 0.28, y: s * 0.72), radius: s * 0.46,
+                 color: NSColor(calibratedRed: 0.26, green: 0.62, blue: 1.0, alpha: 0.36))
+        drawGlow(center: CGPoint(x: s * 0.76, y: s * 0.26), radius: s * 0.44,
+                 color: NSColor(calibratedRed: 0.14, green: 0.85, blue: 0.78, alpha: 0.26))
+        drawGlow(center: CGPoint(x: s * 0.68, y: s * 0.78), radius: s * 0.30,
+                 color: NSColor(calibratedRed: 0.68, green: 0.74, blue: 1.0, alpha: 0.22))
+
+        // Subtle curved refraction ribbon across the back glass layer
+        let ribbon = CGMutablePath()
+        ribbon.move(to: CGPoint(x: tileRect.minX - s * 0.05, y: s * 0.62))
+        ribbon.addCurve(to: CGPoint(x: tileRect.maxX + s * 0.05, y: s * 0.40),
+                        control1: CGPoint(x: s * 0.36, y: s * 0.84),
+                        control2: CGPoint(x: s * 0.64, y: s * 0.22))
+        ribbon.addLine(to: CGPoint(x: tileRect.maxX + s * 0.05, y: tileRect.maxY + s * 0.05))
+        ribbon.addLine(to: CGPoint(x: tileRect.minX - s * 0.05, y: tileRect.maxY + s * 0.05))
+        ribbon.closeSubpath()
+        ctx.saveGState()
+        ctx.addPath(ribbon)
+        ctx.clip()
+        let ribColors = [
+            NSColor(white: 1, alpha: 0.14).cgColor,
+            NSColor(white: 1, alpha: 0.02).cgColor,
+        ] as CFArray
+        if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: ribColors, locations: [0, 1]) {
+            ctx.drawLinearGradient(g, start: CGPoint(x: s * 0.2, y: s * 0.88), end: CGPoint(x: s * 0.7, y: s * 0.32), options: [])
+        }
+        ctx.restoreGState()
         ctx.restoreGState()
 
-        // Dynamic motion arcs above the case
+        // Rim refraction stroke on outer glass tile (bright top-left, subtle cool bottom-right)
         ctx.saveGState()
-        ctx.setStrokeColor(NSColor(calibratedRed: 0.52, green: 0.90, blue: 1.0, alpha: 0.78).cgColor)
-        ctx.setLineWidth(max(1.2, s * 0.02))
+        ctx.addPath(tilePath)
+        ctx.setStrokeColor(NSColor(white: 1.0, alpha: 0.32).cgColor)
+        ctx.setLineWidth(max(1.5, s * 0.012))
+        ctx.strokePath()
+        let innerTile = tileRect.insetBy(dx: s * 0.012, dy: s * 0.012)
+        ctx.addPath(roundedRectPath(innerTile, radius: tileCorner - s * 0.012))
+        ctx.setStrokeColor(NSColor(calibratedRed: 0.55, green: 0.84, blue: 1.0, alpha: 0.22).cgColor)
+        ctx.setLineWidth(max(1.0, s * 0.008))
+        ctx.strokePath()
+        ctx.restoreGState()
+
+        // Layer 2: Back translucent floating glass disc (adds strong 3D parallax depth)
+        let haloRect = CGRect(x: s * 0.18, y: s * 0.22, width: s * 0.54, height: s * 0.54)
+        let haloPath = CGPath(ellipseIn: haloRect, transform: nil)
+        ctx.saveGState()
+        ctx.addPath(haloPath)
+        ctx.setStrokeColor(NSColor(white: 1.0, alpha: 0.16).cgColor)
+        ctx.setLineWidth(max(1.0, s * 0.008))
+        ctx.strokePath()
+        ctx.addPath(haloPath)
+        ctx.clip()
+        let haloColors = [
+            NSColor(white: 1, alpha: 0.13).cgColor,
+            NSColor(calibratedRed: 0.45, green: 0.78, blue: 1.0, alpha: 0.04).cgColor,
+            NSColor(white: 0, alpha: 0.0).cgColor,
+        ] as CFArray
+        if let hg = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: haloColors, locations: [0, 0.55, 1]) {
+            ctx.drawLinearGradient(hg, start: CGPoint(x: haloRect.minX, y: haloRect.maxY),
+                                   end: CGPoint(x: haloRect.maxX, y: haloRect.minY), options: [])
+        }
+        ctx.restoreGState()
+
+        // Layer 3: Sculpted 3D frosted-ceramic AirPods case body (slightly tilted for depth)
+        ctx.saveGState()
+        let pivot = CGPoint(x: s * 0.43, y: s * 0.44)
+        ctx.translateBy(x: pivot.x, y: pivot.y)
+        ctx.rotate(by: 0.10)
+        ctx.translateBy(x: -pivot.x, y: -pivot.y)
+
+        let caseW = s * 0.46
+        let caseH = s * 0.37
+        let caseRect = CGRect(x: pivot.x - caseW / 2, y: pivot.y - caseH / 2, width: caseW, height: caseH)
+        let caseCorner = s * 0.115
+        let casePath = roundedRectPath(caseRect, radius: caseCorner)
+
+        // Heavy layered 3D shadow cast onto glass backplate
+        ctx.saveGState()
+        ctx.setShadow(offset: CGSize(width: s * 0.015, height: -s * 0.036), blur: s * 0.075,
+                      color: NSColor(calibratedRed: 0.0, green: 0.04, blue: 0.14, alpha: 0.62).cgColor)
+        ctx.addPath(casePath)
+        ctx.setFillColor(NSColor(white: 0.96, alpha: 0.92).cgColor)
+        ctx.fillPath()
+        ctx.restoreGState()
+
+        // Multi-stop translucent frosted glass/ceramic body shading
+        ctx.saveGState()
+        ctx.addPath(casePath)
+        ctx.clip()
+        let bodyGradColors = [
+            NSColor(calibratedRed: 1.0, green: 1.0, blue: 1.0, alpha: 0.96).cgColor,
+            NSColor(calibratedRed: 0.90, green: 0.94, blue: 0.99, alpha: 0.88).cgColor,
+            NSColor(calibratedRed: 0.72, green: 0.80, blue: 0.91, alpha: 0.82).cgColor,
+            NSColor(calibratedRed: 0.86, green: 0.93, blue: 1.0, alpha: 0.90).cgColor,
+        ] as CFArray
+        if let bg = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: bodyGradColors, locations: [0, 0.48, 0.82, 1]) {
+            ctx.drawLinearGradient(bg, start: CGPoint(x: caseRect.minX, y: caseRect.maxY),
+                                   end: CGPoint(x: caseRect.maxX, y: caseRect.minY), options: [])
+        }
+
+        // Specular top dome reflection (makes it read as curved 3D glass!)
+        let domeRect = CGRect(x: caseRect.minX - caseW * 0.06, y: caseRect.midY + caseH * 0.04,
+                              width: caseW * 1.12, height: caseH * 0.54)
+        let domePath = CGPath(ellipseIn: domeRect, transform: nil)
+        ctx.saveGState()
+        ctx.addPath(domePath)
+        ctx.clip()
+        let domeColors = [
+            NSColor(white: 1, alpha: 0.72).cgColor,
+            NSColor(white: 1, alpha: 0.08).cgColor,
+        ] as CFArray
+        if let dg = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: domeColors, locations: [0, 1]) {
+            ctx.drawLinearGradient(dg, start: CGPoint(x: domeRect.midX, y: domeRect.maxY),
+                                   end: CGPoint(x: domeRect.midX, y: domeRect.minY), options: [])
+        }
+        ctx.restoreGState()
+
+        // Inner bottom cyan bounce light
+        let bounceCenter = CGPoint(x: caseRect.midX + caseW * 0.14, y: caseRect.minY + caseH * 0.08)
+        let bounceColors = [
+            NSColor(calibratedRed: 0.30, green: 0.88, blue: 0.98, alpha: 0.38).cgColor,
+            NSColor(calibratedRed: 0.30, green: 0.88, blue: 0.98, alpha: 0.0).cgColor,
+        ] as CFArray
+        if let bng = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: bounceColors, locations: [0, 1]) {
+            ctx.drawRadialGradient(bng, startCenter: bounceCenter, startRadius: 0,
+                                   endCenter: bounceCenter, endRadius: caseW * 0.45, options: [])
+        }
+
+        // Recessed lid groove seam (dark shadow line + crisp bottom white lip)
+        let seamY = caseRect.minY + caseH * 0.61
+        ctx.setStrokeColor(NSColor(calibratedRed: 0.35, green: 0.44, blue: 0.58, alpha: 0.38).cgColor)
+        ctx.setLineWidth(max(1.2, s * 0.011))
+        ctx.move(to: CGPoint(x: caseRect.minX, y: seamY))
+        ctx.addLine(to: CGPoint(x: caseRect.maxX, y: seamY))
+        ctx.strokePath()
+        ctx.setStrokeColor(NSColor(white: 1.0, alpha: 0.72).cgColor)
+        ctx.setLineWidth(max(1.0, s * 0.007))
+        ctx.move(to: CGPoint(x: caseRect.minX, y: seamY - s * 0.010))
+        ctx.addLine(to: CGPoint(x: caseRect.maxX, y: seamY - s * 0.010))
+        ctx.strokePath()
+        ctx.restoreGState()
+
+        // Crisp 3D rim edge highlight around the case
+        ctx.addPath(casePath)
+        ctx.setStrokeColor(NSColor(white: 1.0, alpha: 0.85).cgColor)
+        ctx.setLineWidth(max(1.5, s * 0.012))
+        ctx.strokePath()
+
+        // Luminous recessed status LED jewel
+        let ledCenter = CGPoint(x: caseRect.midX, y: seamY - s * 0.078)
+        let ledHalo = CGPath(ellipseIn: CGRect(x: ledCenter.x - s * 0.042, y: ledCenter.y - s * 0.042,
+                                               width: s * 0.084, height: s * 0.084), transform: nil)
+        ctx.saveGState()
+        ctx.addPath(ledHalo)
+        ctx.clip()
+        let ledGlowColors = [
+            NSColor(calibratedRed: 0.16, green: 0.96, blue: 0.68, alpha: 0.75).cgColor,
+            NSColor(calibratedRed: 0.16, green: 0.96, blue: 0.68, alpha: 0.0).cgColor,
+        ] as CFArray
+        if let lg = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: ledGlowColors, locations: [0, 1]) {
+            ctx.drawRadialGradient(lg, startCenter: ledCenter, startRadius: 0,
+                                   endCenter: ledCenter, endRadius: s * 0.042, options: [])
+        }
+        ctx.restoreGState()
+        let ledR = s * 0.016
+        ctx.setFillColor(NSColor(calibratedRed: 0.14, green: 0.96, blue: 0.66, alpha: 1).cgColor)
+        ctx.fillEllipse(in: CGRect(x: ledCenter.x - ledR, y: ledCenter.y - ledR, width: ledR * 2, height: ledR * 2))
+        ctx.setFillColor(NSColor(white: 1, alpha: 0.85).cgColor)
+        ctx.fillEllipse(in: CGRect(x: ledCenter.x - ledR * 0.45, y: ledCenter.y + ledR * 0.1,
+                                   width: ledR * 0.7, height: ledR * 0.7))
+        ctx.restoreGState()
+
+        // Layer 4: Floating translucent liquid-glass motion waves above the case
+        ctx.saveGState()
         ctx.setLineCap(.round)
-        for i in 1...2 {
-            let r = s * (0.14 + CGFloat(i) * 0.065)
-            ctx.addArc(center: CGPoint(x: caseRect.midX, y: caseRect.maxY + s * 0.01),
-                       radius: r, startAngle: .pi * 0.24, endAngle: .pi * 0.76, clockwise: false)
+        for i in 0..<2 {
+            let r = s * (0.195 + CGFloat(i) * 0.068)
+            let center = CGPoint(x: s * 0.40, y: s * 0.56)
+            ctx.setShadow(offset: CGSize(width: 0, height: -s * 0.01), blur: s * 0.025,
+                          color: NSColor(calibratedRed: 0.25, green: 0.82, blue: 1.0, alpha: 0.45).cgColor)
+            ctx.setStrokeColor(NSColor(calibratedRed: 0.62, green: 0.93, blue: 1.0, alpha: i == 0 ? 0.88 : 0.46).cgColor)
+            ctx.setLineWidth(max(2.0, s * (i == 0 ? 0.028 : 0.020)))
+            ctx.addArc(center: center, radius: r, startAngle: .pi * 0.30, endAngle: .pi * 0.74, clockwise: false)
             ctx.strokePath()
         }
         ctx.restoreGState()
 
-        // Crisp stylized pointer arrow overlapping bottom-right
-        let tip = CGPoint(x: s * 0.57, y: s * 0.56)
+        // Layer 5: Floating 3D liquid-glass cursor prism overlapping front-right
         let arrow = CGMutablePath()
-        arrow.move(to: tip)
-        arrow.addLine(to: CGPoint(x: s * 0.57, y: s * 0.20))
-        arrow.addLine(to: CGPoint(x: s * 0.66, y: s * 0.285))
-        arrow.addLine(to: CGPoint(x: s * 0.73, y: s * 0.165))
-        arrow.addLine(to: CGPoint(x: s * 0.785, y: s * 0.195))
-        arrow.addLine(to: CGPoint(x: s * 0.715, y: s * 0.315))
-        arrow.addLine(to: CGPoint(x: s * 0.835, y: s * 0.325))
+        arrow.move(to: CGPoint(x: s * 0.56, y: s * 0.57))
+        arrow.addLine(to: CGPoint(x: s * 0.56, y: s * 0.21))
+        arrow.addLine(to: CGPoint(x: s * 0.65, y: s * 0.295))
+        arrow.addLine(to: CGPoint(x: s * 0.72, y: s * 0.175))
+        arrow.addLine(to: CGPoint(x: s * 0.778, y: s * 0.205))
+        arrow.addLine(to: CGPoint(x: s * 0.708, y: s * 0.325))
+        arrow.addLine(to: CGPoint(x: s * 0.835, y: s * 0.335))
         arrow.closeSubpath()
 
+        // Strong floating shadow cast onto the case below
         ctx.saveGState()
-        ctx.setShadow(offset: CGSize(width: 0, height: -s * 0.015), blur: s * 0.04, color: NSColor(white: 0, alpha: 0.45).cgColor)
+        ctx.setShadow(offset: CGSize(width: -s * 0.015, height: -s * 0.032), blur: s * 0.055,
+                      color: NSColor(calibratedRed: 0.0, green: 0.05, blue: 0.16, alpha: 0.62).cgColor)
         ctx.addPath(arrow)
-        ctx.setFillColor(NSColor(calibratedRed: 0.08, green: 0.11, blue: 0.16, alpha: 1).cgColor)
+        ctx.setFillColor(NSColor(calibratedRed: 0.12, green: 0.68, blue: 0.98, alpha: 0.85).cgColor)
         ctx.fillPath()
+        ctx.restoreGState()
+
+        // Liquid glass cyan-to-sapphire translucent body inside the cursor
+        ctx.saveGState()
         ctx.addPath(arrow)
-        ctx.setStrokeColor(NSColor.white.cgColor)
-        ctx.setLineWidth(max(1.5, s * 0.022))
+        ctx.clip()
+        let curColors = [
+            NSColor(calibratedRed: 0.66, green: 0.95, blue: 1.0, alpha: 0.95).cgColor,
+            NSColor(calibratedRed: 0.14, green: 0.58, blue: 0.98, alpha: 0.90).cgColor,
+            NSColor(calibratedRed: 0.06, green: 0.30, blue: 0.74, alpha: 0.92).cgColor,
+        ] as CFArray
+        if let cg = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: curColors, locations: [0, 0.52, 1]) {
+            ctx.drawLinearGradient(cg, start: CGPoint(x: s * 0.56, y: s * 0.57),
+                                   end: CGPoint(x: s * 0.82, y: s * 0.18), options: [])
+        }
+        drawGlassSpecularHighlight(ctx, path: arrow, bounds: CGRect(x: s * 0.55, y: s * 0.17, width: s * 0.30, height: s * 0.42), alpha: 0.62)
+        ctx.restoreGState()
+
+        // Beveled bright white glass outline around cursor
+        ctx.saveGState()
+        ctx.addPath(arrow)
+        ctx.setStrokeColor(NSColor(white: 1.0, alpha: 0.92).cgColor)
+        ctx.setLineWidth(max(1.8, s * 0.019))
         ctx.setLineJoin(.round)
         ctx.strokePath()
+        ctx.restoreGState()
+
+        // Layer 6: Subtle top-edge global glass sheen on the entire app tile
+        let sheenRect = CGRect(x: tileRect.minX, y: tileRect.midY + tileRect.height * 0.06,
+                               width: tileRect.width, height: tileRect.height * 0.46)
+        ctx.saveGState()
+        ctx.addPath(tilePath)
+        ctx.clip()
+        let sheenColors = [
+            NSColor(white: 1.0, alpha: 0.22).cgColor,
+            NSColor(white: 1.0, alpha: 0.04).cgColor,
+            NSColor(white: 1.0, alpha: 0.0).cgColor,
+        ] as CFArray
+        if let sg = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: sheenColors, locations: [0, 0.55, 1]) {
+            ctx.drawLinearGradient(sg, start: CGPoint(x: sheenRect.midX, y: tileRect.maxY),
+                                   end: CGPoint(x: sheenRect.midX, y: sheenRect.minY), options: [])
+        }
         ctx.restoreGState()
     }
 }

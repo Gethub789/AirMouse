@@ -24,9 +24,19 @@ struct MenuBarPopoverView: View {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)
                         .foregroundStyle(.red)
-                    Button("Dismiss") { controller.clearError() }
-                        .buttonStyle(.link)
-                        .font(.caption)
+                    HStack {
+                        if !controller.settings.experimentalAirPods5 && error.localizedCaseInsensitiveContains("no supported airpods") {
+                            Button("Enable Experimental AirPods 5 & Retry") {
+                                controller.settings.experimentalAirPods5 = true
+                                controller.switchTo(.case)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.mini)
+                        }
+                        Button("Dismiss") { controller.clearError() }
+                            .buttonStyle(.link)
+                            .font(.caption)
+                    }
                 }
                 .padding(8)
                 .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
@@ -120,6 +130,22 @@ struct MenuBarPopoverView: View {
                     .controlSize(.small)
                 }
 
+                if controller.activeMode == .head {
+                    HStack(spacing: 8) {
+                        Button(controller.headController.trackingMode == .scroll ? "Exit Scroll Mode" : "Scroll Mode") {
+                            controller.headController.toggleScrollMode()
+                        }
+                        .controlSize(.small)
+                        if controller.headController.mediaTapActive {
+                            Label("Media keys blocked", systemImage: "speaker.slash")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                if controller.activeMode == .case, controller.caseController.stage == .holding {
+                    ProgressView(value: controller.caseController.holdProgress)
+                }
                 if controller.activeMode == .case, controller.caseController.stage == .closeLid {
                     Button("Confirm Lid Closed") {
                         controller.caseController.confirmLidClosed()

@@ -842,8 +842,13 @@ final class ClosedCaseSession: NSObject {
                 return
             }
             self.lostContact = !self.userEnded && self.hasPointed && ClosedCaseAirPods.lostContact(status)
-            self.finished(ClosedCaseAirPods.helperFailure(status,stopping:self.stopping) ?? self.feedError ??
-                (self.stopping ? "Paused":"AirPods disconnected. Connect again, then open the lid."))
+            let rawExit=status.map(String.init) ?? "signal/crash"
+            let diagSuffix=" [exit=\(rawExit), productID=\(self.selectedPair?.productIDHex ?? "?"), fw=\(self.selectedPair?.firmwareVersion ?? "?"), earbud=\(self.lastRootIdentity ?? "?"), case=\(self.lastCaseIdentity ?? "?")]"
+            DiagnosticLogger.shared.record("CASE_EXIT", "exit=\(rawExit) lostContact=\(self.lostContact)\(diagSuffix)")
+            let baseMessage=ClosedCaseAirPods.helperFailure(status,stopping:self.stopping) ?? self.feedError ??
+                (self.stopping ? "Paused":"AirPods disconnected. Connect again, then open the lid.")
+            let userMessage=(!self.stopping && status != 0 && self.experimentalAirPods5Active) ? baseMessage + diagSuffix : baseMessage
+            self.finished(userMessage)
         }}
         do{
             helperStartedAt=ProcessInfo.processInfo.systemUptime

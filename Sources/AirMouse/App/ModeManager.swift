@@ -77,9 +77,19 @@ public final class ModeManager: ObservableObject {
         // 2. Start the target mode. On any failure, stop BOTH and restore everything.
         do {
             let next = controller(for: target)
-            try await next.start()
             activeMode = target
+            try await next.start()
             status = next.status
+            if case .error(let msg) = status {
+                await rollbackAfterFailure(target: target, error: AirMouseError.message(msg))
+                return
+            }
+            if case .stopped = status {
+                // Controller stopped immediately during start (e.g. missing device or cancelled alert).
+                activeMode = nil
+                onModeChange?(nil, .stopped)
+                return
+            }
             switchCount += 1
             onModeChange?(activeMode, status)
         } catch {

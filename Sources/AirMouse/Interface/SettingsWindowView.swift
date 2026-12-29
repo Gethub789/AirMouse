@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import AirCursorCore
 
@@ -20,7 +21,7 @@ struct SettingsWindowView: View {
                 .tabItem { Label("About", systemImage: "info.circle") }
         }
         .padding(16)
-        .frame(minWidth: 680, minHeight: 500)
+        .frame(minWidth: 720, minHeight: 560)
     }
 }
 
@@ -31,6 +32,9 @@ private struct GeneralModesTab: View {
         Form {
             Section("Active Mode") {
                 LabeledContent("Status") { Text(controller.status.shortLabel) }
+                if let error = controller.lastError {
+                    Text(error).font(.caption).foregroundStyle(.red)
+                }
                 HStack {
                     Button("Start HEAD Mode (worn)") { controller.switchTo(.head) }
                     Button("Start CASE Mode (closed case)") { controller.switchTo(.case) }
@@ -42,7 +46,7 @@ private struct GeneralModesTab: View {
 
             Section("Permissions") {
                 HStack {
-                    Text("Accessibility (pointer & clicks)")
+                    Text("Accessibility (pointer, clicks & media-key blocker)")
                     Spacer()
                     Text(controller.accessibilityTrusted ? "Allowed" : "Not allowed")
                         .foregroundStyle(controller.accessibilityTrusted ? .green : .red)
@@ -62,7 +66,7 @@ private struct GeneralModesTab: View {
 
             Section("AirPods 5 Support") {
                 Toggle("Experimental: AirPods 5", isOn: $controller.settings.experimentalAirPods5)
-                Text("Off by default. AirPods 5 (H2) are never blocked in HEAD mode. In CASE mode, enabling this switch allows unlisted Apple AirPods devices read from your Mac (never guessed) to try the AirPods 4 ANC (H2) path after asking your confirmation.")
+                Text("Off by default. AirPods 5 (H2) are never blocked in HEAD mode. In CASE mode, enabling this switch allows paired Apple AirPods devices read from your Mac (including renamed AirPods 5, never guessed) to try the AirPods 4 ANC (H2) path after asking your confirmation.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Diagnostic Mode (log steps, sample rate & exit codes)", isOn: $controller.settings.diagnosticModeEnabled)
             }
@@ -81,30 +85,84 @@ private struct HeadModeTab: View {
 
     var body: some View {
         Form {
-            Section("Pointer") {
+            Section("AirPods") {
+                HStack {
+                    Button("Refresh Paired Headphones") { controller.headController.refreshDevices(allowPrompt: true) }
+                    Spacer()
+                    Text("Samples: \(controller.headController.sampleCount)")
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                ForEach(controller.headController.pairedHeadphones) { dev in
+                    HStack {
+                        Image(systemName: dev.symbol)
+                        Text(dev.name)
+                        Spacer()
+                        Text(dev.isConnected ? "Connected" : "Paired").font(.caption).foregroundStyle(.secondary)
+                        if !dev.isConnected {
+                            Button("Connect") { controller.headController.connectHeadphone(dev) }
+                                .controlSize(.small)
+                        }
+                    }
+                }
+                if let trigger = controller.headController.lastTriggerDescription {
+                    LabeledContent("Last trigger") { Text(trigger).font(.caption.monospaced()) }
+                }
+                LabeledContent("Live head angles") {
+                    let l = controller.headController.live
+                    Text(l.hasData ? String(format: "Yaw %.0f° · Pitch %.0f° · Roll %.0f°", l.yaw, l.pitch, l.roll) : "Waiting for motion…")
+                        .font(.caption.monospacedDigit())
+                }
+            }
+
+            Section("Pointer & Scroll") {
                 SliderRow(title: "Sensitivity", value: $controller.settings.head.pointer.sensitivity, range: 0.2...3.0, format: "%.2f×")
                 SliderRow(title: "Acceleration", value: $controller.settings.head.pointer.acceleration, range: 0.0...1.5, format: "%.2f")
                 SliderRow(title: "Deadzone (°/s)", value: $controller.settings.head.pointer.deadzone, range: 0.0...10.0, format: "%.1f")
                 SliderRow(title: "Smoothing", value: $controller.settings.head.pointer.smoothing, range: 0.0...0.92, format: "%.2f")
-                SliderRow(title: "Scroll speed", value: $controller.settings.head.pointer.scrollSpeed, range: 0.2...3.0, format: "%.2f×")
+                SliderRow(title: "Scroll speed", value: $controller.settings.head.pointer.scrollSpeed, range: 0.2...3.5, format: "%.2f×")
                 Toggle("Invert horizontal", isOn: $controller.settings.head.pointer.invertHorizontal)
                 Toggle("Invert vertical", isOn: $controller.settings.head.pointer.invertVertical)
                 Toggle("Invert scroll", isOn: $controller.settings.head.pointer.invertScroll)
+                HStack {
+                    Button("Toggle Scroll Mode (⌃⌥S)") { controller.headController.toggleScrollMode() }
+                    Button("Test Right Click") { controller.headController.performTestAction(.rightClick) }
+                    Button("Test Left Click") { controller.headController.performTestAction(.leftClick) }
+                }
             }
 
             Section("Hover (Dwell) Click") {
                 Toggle("Enable hover click", isOn: $controller.settings.head.dwell.enabled)
-                Toggle("Smart (only click buttons/links/controls)", isOn: $controller.settings.head.dwell.smart)
+                Toggle("Smart (only click recognized buttons/links)", isOn: $controller.settings.head.dwell.smart)
+                Text("Chrome & web apps sometimes hide custom buttons from macOS Accessibility. If hover click only fires on native toolbar buttons (like New Tab +), turn Smart OFF to hover-click anywhere you rest the pointer.")
+                    .font(.caption).foregroundStyle(.secondary)
                 SliderRow(title: "Hover time (s)", value: $controller.settings.head.dwell.duration, range: 0.3...2.0, format: "%.2f s")
             }
 
-            Section("Audio & Stem Presses") {
-                Toggle("Route Mac sound output to AirPods in HEAD mode", isOn: $controller.settings.head.routeAudioToHeadphones)
-                Toggle("Keep AirPods audio route active (silent buffer)", isOn: $controller.settings.head.keepAudioRouteActive)
-                Toggle("Enable stem press controls (1× / 2× / 3×)", isOn: $controller.settings.head.stemControlsEnabled)
+            Section("Gesture Tuning") {
+                SliderRow(title: "Nod size needed (°)", value: $controller.settings.head.gestures.nodAmplitude, range: 3.5...15.0, format: "%.1f°")
+                if let depth = controller.headController.lastNodDepth {
+                    Text(String(format: "Last nod depth: %.1f°", depth)).font(.caption).foregroundStyle(.secondary)
+                }
+                SliderRow(title: "Shake swing (°)", value: $controller.settings.head.gestures.shakeAmplitude, range: 6.0...25.0, format: "%.1f°")
+                SliderRow(title: "Tilt angle (°)", value: $controller.settings.head.gestures.tiltAngle, range: 12.0...40.0, format: "%.0f°")
+                SliderRow(title: "Tilt hold (s)", value: $controller.settings.head.gestures.tiltHold, range: 0.15...1.0, format: "%.2f s")
+                Toggle("Swap tilt left / right", isOn: $controller.settings.head.gestures.swapTiltDirection)
             }
 
-            Section("Gestures & Remappable Actions") {
+            Section("Audio & Stem Presses (Media App Blocker)") {
+                Toggle("Route Mac sound output to AirPods in HEAD mode", isOn: $controller.settings.head.routeAudioToHeadphones)
+                Toggle("Keep AirPods audio route active (silent buffer)", isOn: $controller.settings.head.keepAudioRouteActive)
+                Toggle("Capture stem presses & block YouTube/Music/Spotify media keys", isOn: $controller.settings.head.stemControlsEnabled)
+                Text("While HEAD mode is active, AirMouse intercepts Play/Pause/Next/Previous media keys via Accessibility so pressing the stem clicks instead of playing videos. Exiting or pausing HEAD mode restores normal media controls.")
+                    .font(.caption).foregroundStyle(.secondary)
+                LabeledContent("Media-key blocker") {
+                    Text(controller.headController.mediaTapActive ? "Active (blocking media apps)" : "Inactive")
+                        .font(.caption)
+                        .foregroundStyle(controller.headController.mediaTapActive ? .green : .secondary)
+                }
+            }
+
+            Section("Remappable Triggers & Actions") {
                 ForEach(Trigger.allCases) { trigger in
                     Picker(trigger.displayName, selection: Binding(
                         get: { controller.settings.head.actions[trigger] },
@@ -126,7 +184,8 @@ private struct CaseModeTab: View {
 
     var body: some View {
         Form {
-            Section("Case Controls") {
+            Section("AirPods 5 & Controls") {
+                Toggle("Experimental: AirPods 5 (uses AirPods 4 ANC H2 path)", isOn: $controller.settings.experimentalAirPods5)
                 SliderRow(title: "Pointer speed", value: $controller.settings.caseSpeed, range: 0.4...2.4, format: "%.2f×")
                 Toggle("Play click sound on tap", isOn: $controller.settings.caseClickSound)
                 Toggle("Drag lock (3 taps pick up, 1 tap drop)", isOn: $controller.settings.caseDragLock)
@@ -134,17 +193,27 @@ private struct CaseModeTab: View {
                 Toggle("Twist case to scroll", isOn: $controller.settings.caseTwistScroll)
                 Toggle("Reverse twist scroll direction", isOn: $controller.settings.caseScrollReverse)
                 Toggle("Keep Mac audio & mic off AirPods during CASE mode", isOn: $controller.settings.macAudioProtection)
+                Picker("Target display", selection: $controller.settings.caseScreenIndex) {
+                    ForEach(Array(NSScreen.screens.enumerated()), id: \.offset) { idx, screen in
+                        Text(screen.localizedName).tag(idx)
+                    }
+                }
             }
 
-            Section("Guided Connect & Calibration") {
+            Section("Guided Connect, Calibration & Tap Test") {
                 LabeledContent("Stage") { Text(String(describing: controller.caseController.stage)) }
+                if controller.caseController.stage == .holding {
+                    ProgressView(value: controller.caseController.holdProgress)
+                }
                 HStack {
+                    Button("Start CASE Mode") { controller.switchTo(.case) }
                     Button("Confirm Lid Closed") { controller.caseController.confirmLidClosed() }
                         .disabled(controller.caseController.stage != .closeLid)
                     Button("Recenter") { controller.caseController.recenter() }
                         .disabled(controller.activeMode != .case)
                     Button("Recalibrate 3 Dots") { controller.caseController.recalibrate() }
                         .disabled(controller.activeMode != .case)
+                    Button("Tap Test…") { controller.openTapTest() }
                 }
             }
 
@@ -154,6 +223,7 @@ private struct CaseModeTab: View {
                 Text("• On AirPods Pro 2/3, ending a session consumes staged diagnostic data on the case and leaves some write-only connection flags set.")
                     .font(.caption).foregroundStyle(.secondary)
                 Button("Review Warnings Again") {
+                    NSApp.activate(ignoringOtherApps: true)
                     _ = AirMouseAppController.presentCaseModeWarningsAlert()
                 }
             }
@@ -186,6 +256,7 @@ private struct DiagnosticsTab: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Button("Scan Paired AirPods") { controller.scanBluetoothAirPods() }
+                Button("Copy Report") { controller.copyDiagnosticsReport() }
                 Button("Refresh Log") { controller.refreshDiagnosticsLog() }
                 Button("Show Log File in Finder") { controller.revealDiagnosticsFile() }
                 Spacer()
@@ -193,6 +264,16 @@ private struct DiagnosticsTab: View {
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
+
+            HStack(spacing: 16) {
+                Label(controller.accessibilityTrusted ? "Accessibility OK" : "No Accessibility",
+                      systemImage: controller.accessibilityTrusted ? "checkmark.circle.fill" : "xmark.circle.fill")
+                    .foregroundStyle(controller.accessibilityTrusted ? .green : .red)
+                Label("Motion: \(controller.motionAuthorization.label)", systemImage: "gyroscope")
+                Label(controller.headController.mediaTapActive ? "Media tap ON" : "Media tap OFF",
+                      systemImage: controller.headController.mediaTapActive ? "speaker.slash.fill" : "speaker.wave.2")
+            }
+            .font(.caption)
 
             Text("Detected AirPods (real product ID & firmware from macOS — never guessed):")
                 .font(.caption.bold())

@@ -31,6 +31,8 @@ final class CursorOutput {
     }
 
     func click(_ button: CGMouseButton, at point: CGPoint, count: Int = 1) {
+        // Ensure apps hit-test the exact point before button down/up (fixes Chrome/Finder right-click).
+        move(to: point, dragging: false)
         let (downType, upType) = Self.types(for: button)
         for n in 1...max(1, count) {
             for type in [downType, upType] {
@@ -80,8 +82,9 @@ final class CursorOutput {
     }
 
     func scroll(vertical: Int32, horizontal: Int32 = 0) {
-        CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: horizontal == 0 ? 1 : 2, wheel1: vertical, wheel2: horizontal, wheel3: 0)?
-            .post(tap: .cghidEventTap)
+        guard let e = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: horizontal == 0 ? 1 : 2, wheel1: vertical, wheel2: horizontal, wheel3: 0) else { return }
+        e.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+        e.post(tap: .cghidEventTap)
     }
 
     func keyStroke(_ keyCode: CGKeyCode, flags: CGEventFlags = []) {

@@ -63,7 +63,9 @@ struct ClosedCaseAirPods:Equatable {
                     let parsedID=UInt16(product.dropFirst(2),radix:16) ?? 0
                     if let model=models[product] {
                         pairs.append(ClosedCaseAirPods(name:name,model:model,address:address,connected:connected,productID:parsedID,firmwareVersion:firmware,isExperimentalAirPods5:false))
-                    } else if includeExperimentalAirPods5,name.lowercased().contains("airpods") {
+                    } else if includeExperimentalAirPods5,
+                              (name.lowercased().contains("airpods") || product.hasPrefix("0x20")) {
+                        // Accepts renamed AirPods 5 too (Apple audio product IDs live in 0x20xx) — never guessing a specific ID.
                         let label=name.lowercased().contains("5") ? "AirPods 5 (Experimental H2)":"AirPods (Experimental H2 · \(product))"
                         pairs.append(ClosedCaseAirPods(name:name,model:label,address:address,connected:connected,productID:parsedID,firmwareVersion:firmware,isExperimentalAirPods5:true))
                     }

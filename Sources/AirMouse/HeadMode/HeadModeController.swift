@@ -53,6 +53,7 @@ final class HeadModeController: ObservableObject, PointerModeController {
     @Published private(set) var lastNodDepth: Double?
     @Published private(set) var pairedHeadphones: [HeadphoneDevice] = []
     @Published private(set) var sampleCount = 0
+    @Published private(set) var mediaTapActive = false
 
     var isActive: Bool { status.isRunningOrWaiting }
 
@@ -97,6 +98,7 @@ final class HeadModeController: ObservableObject, PointerModeController {
     private var motionRestartCount = 0
     private var probedAnchor = -1
     private var anchorClickable: Bool?
+    private var pendingDwellClick = false
     private var active = false
 
     private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
@@ -267,10 +269,15 @@ final class HeadModeController: ObservableObject, PointerModeController {
             motionStreaming = false
         }
 
-        let wantStem = settings.stemControlsEnabled && (!pausedByUser || settings.actions.stemCanToggleTracking)
-        if wantStem { stem.start() } else { stem.stop() }
+        if settings.stemControlsEnabled {
+            stem.blockMediaApps = true
+            stem.start()
+        } else {
+            stem.stop()
+        }
+        mediaTapActive = stem.mediaTapInstalled
 
-        if settings.keepAudioRouteActive && (wantMotion || wantStem) {
+        if settings.keepAudioRouteActive && (wantMotion || settings.stemControlsEnabled) {
             keepAlive.start()
         } else {
             keepAlive.stop()
@@ -288,6 +295,23 @@ final class HeadModeController: ObservableObject, PointerModeController {
             frameTimer?.invalidate()
             frameTimer = nil
         }
+    }
+
+    func connectHeadphone(_ device: HeadphoneDevice) {
+        Task {
+            let ok = await bluetooth.connect(address: device.id)
+            refreshDevices()
+            if ok {
+                DiagnosticLogger.shared.record("HEAD_BT", "Connected to \(device.name)")
+                if active { routeAudioToHeadphonesIfNeeded(); motion.start() }
+            }
+        }
+    }
+
+    func performTestAction(_ action: PointerAction) {
+        guard CursorOutput.isTrusted else { CursorOutput.requestTrust(); return }
+        let pt = cursor ?? synth.currentLocation()
+        perform(action, at: pt)
     }
 
     private func updateStatusLabel() {
@@ -406,7 +430,7 @@ final class HeadModeController: ObservableObject, PointerModeController {
                 lastFrameDelta = 0
             }
         case .scroll:
-            scrollRemainder += delta * (0.6 * settings.pointer.scrollSpeed)
+            scrollRemainder += delta * (1.25 * settings.pointer.scrollSpeed)
             let sx = scrollRemainder.x.rounded(.towardZero)
             let sy = scrollRemainder.y.rounded(.towardZero)
             if sx != 0 || sy != 0 {
@@ -425,16 +449,28 @@ final class HeadModeController: ObservableObject, PointerModeController {
             var progress = update.progress
             var fired = update.fired
             if settings.dwell.smart {
+                // Probe immediately when the cursor rests somewhere new (not after revealFraction)
+                // so slow Chrome/Electron renderers answer before the dwell timer finishes.
                 let anchor = dwell.anchorID
-                if progress != nil || fired, probedAnchor != anchor {
+                if probedAnchor != anchor {
                     probedAnchor = anchor
                     anchorClickable = nil
+                    pendingDwellClick = false
                     ClickableProbe.check(position) { [weak self] clickable in
                         guard let self, self.probedAnchor == anchor else { return }
                         self.anchorClickable = clickable
+                        if self.pendingDwellClick && clickable {
+                            self.pendingDwellClick = false
+                            self.handle(trigger: .dwell, gestureStart: nil)
+                        } else if !clickable {
+                            self.pendingDwellClick = false
+                        }
                     }
                 }
-                if anchorClickable != true {
+                if anchorClickable == nil && fired {
+                    pendingDwellClick = true
+                    fired = false
+                } else if anchorClickable != true {
                     progress = nil
                     fired = false
                 }
@@ -442,6 +478,7 @@ final class HeadModeController: ObservableObject, PointerModeController {
             cursorOverlay.update(dwellProgress: progress, at: position)
             if fired { handle(trigger: .dwell, gestureStart: nil) }
         } else {
+            pendingDwellClick = false
             cursorOverlay.update(dwellProgress: nil, at: position)
         }
     }

@@ -14,11 +14,14 @@ enum ClickableProbe {
         "AXButton", "AXLink", "AXMenuItem", "AXMenuBarItem", "AXMenuButton",
         "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXDisclosureTriangle",
         "AXTextField", "AXTextArea", "AXComboBox", "AXDockItem", "AXSegment",
+        "AXTab", "AXRow", "AXCell", "AXOutlineRow", "AXIncrementor", "AXSlider",
+        "AXColorWell", "AXSwitch", "AXToolbar", "AXList",
     ]
 
     /// Container roles where the search stops (anything above is too broad to count).
+    /// Note: AXWebArea is intentionally NOT a stop boundary for Chrome/Safari so web buttons/links inside it are found.
     private static let boundaryRoles: Set<String> = [
-        "AXWindow", "AXApplication", "AXWebArea", "AXScrollArea", "AXSheet", "AXDrawer",
+        "AXWindow", "AXApplication", "AXScrollArea", "AXSheet", "AXDrawer",
     ]
 
     /// Asynchronously checks the point (global CG coordinates); completes on main.
@@ -58,18 +61,25 @@ enum ClickableProbe {
         AXUIElementGetPid(element, &pid)
         if pid == getpid() { return nil }
 
-        for depth in 0..<4 {
+        for depth in 0..<6 {
             let role = string(element, kAXRoleAttribute) ?? ""
             if boundaryRoles.contains(role) { break }
             if clickableRoles.contains(role) { return true }
-            // Generic "pressable" elements only count when they're near the hit point
-            // and button-sized: web/Electron apps often make whole panels pressable,
-            // and resting on text in those must not click.
-            if depth <= 2, supportsPress(element), isCompact(element) { return true }
+            if depth <= 3, supportsPress(element), isCompactOrUnknownSize(element) { return true }
             guard let parent = parent(of: element) else { break }
             element = parent
         }
         return false
+    }
+
+    /// Roughly button/link/card sized (or size omitted by Chromium/Electron sandbox).
+    private static func isCompactOrUnknownSize(_ element: AXUIElement) -> Bool {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &value) == .success,
+              let value, CFGetTypeID(value) == AXValueGetTypeID() else { return true }
+        var size = CGSize.zero
+        guard AXValueGetValue(value as! AXValue, .cgSize, &size) else { return true }
+        return size.width <= 800 && size.height <= 360 && size.width * size.height <= 140_000
     }
 
     /// Roughly button/link/card sized, not a panel or a list.
@@ -109,7 +119,7 @@ enum ClickableProbe {
         var names: CFArray?
         guard AXUIElementCopyActionNames(element, &names) == .success,
               let actions = names as? [String] else { return false }
-        return actions.contains("AXPress")
+        return actions.contains("AXPress") || actions.contains("AXConfirm") || actions.contains("AXOpen") || actions.contains("AXShowMenu")
     }
 
     private static func parent(of element: AXUIElement) -> AXUIElement? {
@@ -144,6 +154,10 @@ enum ClickableProbe {
     @MainActor private static func cursorLooksClickable() -> Bool {
         guard let current = NSCursor.currentSystem else { return false }
         let hand = NSCursor.pointingHand
-        return current.hotSpot == hand.hotSpot && current.image.size == hand.image.size
+        let ibeam = NSCursor.iBeam
+        let matchesHand = (abs(current.hotSpot.x - hand.hotSpot.x) < 2 && abs(current.hotSpot.y - hand.hotSpot.y) < 2)
+            || (current.image.size == hand.image.size && current.hotSpot == hand.hotSpot)
+        let matchesIBeam = (current.image.size == ibeam.image.size && current.hotSpot == ibeam.hotSpot)
+        return matchesHand || matchesIBeam
     }
 }

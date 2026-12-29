@@ -164,6 +164,14 @@ private func runAll() async {
     check(exp?.pairs.first?.isExperimentalAirPods5 == true, "experimental flag set")
     check(exp?.pairs.first?.firmwareVersion == "9B100", "real firmware version captured")
     check(exp?.pairs.first?.productIDHex == "0x20ff", "real product ID captured")
+
+    let renamedJSON = """
+    {"SPBluetoothDataType":[{"controller_properties":{"controller_state":"attrib_on"},
+      "device_connected":[{"James Pods":{"device_vendorID":"0x004C","device_productID":"0x20fe","device_firmwareVersion":"9B101","device_address":"11-22-33-44-55-77"}}]
+    }]}
+    """.data(using: .utf8)!
+    check(ClosedCaseAirPods.parse(renamedJSON, includeExperimentalAirPods5: false)?.pairs.isEmpty == true, "strict parse skips renamed unlisted 0x20xx")
+    check(ClosedCaseAirPods.parse(renamedJSON, includeExperimentalAirPods5: true)?.pairs.count == 1, "experimental parse catches renamed Apple 0x20xx AirPods 5")
 }
 
 @main

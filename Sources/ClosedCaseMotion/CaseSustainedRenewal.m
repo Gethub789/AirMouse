@@ -418,7 +418,7 @@ static BOOL earbudModelMatches(NSString *name) {
     NSString *folded=foldedModelName(name);
     if (!folded.length) return NO;
     BOOL airPods4=[folded isEqualToString:@"airpods"] || [folded hasPrefix:@"airpods 4"];
-    BOOL airPods5=experimentalAirPods5 && [folded hasPrefix:@"airpods 5"];
+    BOOL airPods5=experimentalAirPods5 && [folded hasPrefix:@"airpods"];
     return ([folded hasPrefix:@"airpods pro"] || airPods4 || airPods5) && ![folded containsString:@"case"];
 }
 static BOOL chargingCaseModelMatches(NSString *name) {
@@ -1114,7 +1114,7 @@ static void hardeningChecks(void) {
     check(chargingCaseModelMatches(@"MagSafe Charging Case (USB-C)") && earbudModelMatches(@"AirPods Pro 2"),@"AirPods Pro 2 USB-C earbud and MagSafe case ModelNames are accepted");
     check(!earbudModelMatches(@"AirPods 5"),@"AirPods 5 earbud ModelName is rejected unless --experimental-airpods5 is enabled");
     experimentalAirPods5=YES;
-    check(earbudModelMatches(@"AirPods 5") && earbudModelMatches(@"AirPods 5 Wireless") && !earbudModelMatches(@"AirPods 5 Case"),@"experimental AirPods 5 flag accepts AirPods 5 earbuds and rejects case");
+    check(earbudModelMatches(@"AirPods 5") && earbudModelMatches(@"AirPods (5th generation)") && earbudModelMatches(@"AirPods 5 Wireless") && !earbudModelMatches(@"AirPods 5 Case"),@"experimental AirPods 5 flag accepts AirPods 5 earbud variants and rejects case");
     check(chargingCaseModelMatches(@"AirPods 5 Charging Case") && chargingCaseModelMatches(@"USB-C Charging Case"),@"experimental AirPods 5 flag accepts AirPods 5 case ModelNames");
     experimentalAirPods5=NO;
     check(!chargingCaseModelMatches(@"MagSafe Charger") && !earbudModelMatches(@"MagSafe Charging Case (USB-C)"),@"MagSafe charger and the MagSafe case are not taken for the case or the earbud");

@@ -60,18 +60,24 @@ final class AirMouseAppController: ObservableObject {
 
         caseController.requestFirstUseWarnings = { [weak self] in
             guard let self else { return false }
+            NSApp.activate(ignoringOtherApps: true)
             let accepted = Self.presentCaseModeWarningsAlert()
             if accepted {
                 self.settings.caseWarningsAccepted = true
+            } else {
+                DiagnosticLogger.shared.record("CASE_START", "First-use warnings declined or dismissed")
             }
             return accepted
         }
 
         caseController.requestAirPods5Consent = { [weak self] pair in
             guard let self else { return false }
+            NSApp.activate(ignoringOtherApps: true)
             let ok = Self.presentAirPods5ConsentAlert(for: pair)
             if ok && !self.settings.consentedAirPods5ProductIDs.contains(pair.productIDHex) {
                 self.settings.consentedAirPods5ProductIDs.append(pair.productIDHex)
+            } else if !ok {
+                DiagnosticLogger.shared.record("CASE_START", "AirPods 5 consent declined for \(pair.productIDHex)")
             }
             return ok
         }
@@ -225,6 +231,25 @@ final class AirMouseAppController: ObservableObject {
         NSWorkspace.shared.activateFileViewerSelecting([DiagnosticLogger.shared.exportURL()])
     }
 
+    func copyDiagnosticsReport() {
+        let report = """
+        AirMouse Diagnostic Report
+        \(SystemInfo.summary)
+        Active mode: \(activeMode?.displayName ?? "OFF")
+        Status: \(status.shortLabel)
+        Experimental AirPods 5: \(settings.experimentalAirPods5)
+        Live sample rate: \(String(format: "%.1f Hz", DiagnosticLogger.shared.measuredSampleRateHz()))
+
+        --- Bluetooth Survey ---
+        \(bluetoothSurveyText)
+
+        --- Session Log ---
+        \(DiagnosticLogger.shared.recentText())
+        """
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(report, forType: .string)
+    }
+
     // MARK: - Menu Bar Presentation
 
     var menuBarSymbol: String {
@@ -305,6 +330,17 @@ final class AirMouseAppController: ObservableObject {
     // MARK: - Safety & Consent Alerts
 
     /// Full "Before you use it" warnings from AirPointer, shown before the very first CASE mode use.
+    private static func presentCaseModeWarningsAlertUnused() -> Bool { false }
+    func openTapTest() {
+        NSApp.activate(ignoringOtherApps: true)
+        if tapTestWindow == nil {
+            tapTestWindow = TapTestWindow { [weak self] in self?.caseController.session }
+        }
+        tapTestWindow?.show()
+    }
+
+    private var tapTestWindow: TapTestWindow?
+
     static func presentCaseModeWarningsAlert() -> Bool {
         let alert = NSAlert()
         alert.alertStyle = .warning
