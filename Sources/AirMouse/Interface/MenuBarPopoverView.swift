@@ -131,16 +131,22 @@ struct MenuBarPopoverView: View {
                 }
 
                 if controller.activeMode == .head {
-                    HStack(spacing: 8) {
-                        Button(controller.headController.trackingMode == .scroll ? "Exit Scroll Mode" : "Scroll Mode") {
-                            controller.headController.toggleScrollMode()
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 8) {
+                            Button(controller.headController.trackingMode == .scroll ? "Exit Scroll (⌃⌥S)" : "Scroll Mode (⌃⌥S)") {
+                                controller.headController.toggleScrollMode()
+                            }
+                            .controlSize(.small)
+                            if controller.headController.mediaTapActive {
+                                Label("Media blocked", systemImage: "speaker.slash")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
-                        .controlSize(.small)
-                        if controller.headController.mediaTapActive {
-                            Label("Media keys blocked", systemImage: "speaker.slash")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
+                        Toggle("Auto-click on hover", isOn: $controller.settings.head.dwell.enabled)
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                            .font(.caption)
                     }
                 }
                 if controller.activeMode == .case, controller.caseController.stage == .holding {
@@ -158,6 +164,22 @@ struct MenuBarPopoverView: View {
                         controller.caseController.recalibrate()
                     }
                     .controlSize(.small)
+                }
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Keyboard Shortcuts")
+                    .font(.caption2.bold())
+                    .foregroundStyle(.secondary)
+                LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], spacing: 3) {
+                    ShortcutChip(keys: "⌃⌥M", label: "Switch mode")
+                    ShortcutChip(keys: "⌃⌥T", label: "Pause/resume")
+                    ShortcutChip(keys: "⌃⌥S", label: "Scroll mode")
+                    ShortcutChip(keys: "⌃⌥C", label: "Recenter")
+                    ShortcutChip(keys: "⌃⌥D", label: "Drag")
+                    ShortcutChip(keys: "⌃⌥⌘X", label: "Emergency stop")
                 }
             }
 
@@ -200,5 +222,24 @@ struct MenuBarPopoverView: View {
             .padding(.vertical, 3)
             .background(color.opacity(0.18), in: Capsule())
             .foregroundStyle(color)
+    }
+}
+
+private struct ShortcutChip: View {
+    let keys: String
+    let label: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(keys)
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .padding(.horizontal, 4)
+                .padding(.vertical, 1)
+                .background(Color.secondary.opacity(0.14), in: RoundedRectangle(cornerRadius: 4))
+            Text(label)
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
     }
 }

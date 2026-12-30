@@ -63,7 +63,7 @@ Your real mouse and trackpad always keep working.
 
 ---
 
-## AirPods 5 Support
+## AirPods 5 Support (Not great)
 
 AirPods 5 (standard and Wireless Charging Case models, H2 chip, released 2026) are supported without guessing any product ID:
 
